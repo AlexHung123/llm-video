@@ -154,6 +154,10 @@ class CommentFetcher:
                 if "top" in comment_data["upper"] and comment_data["upper"]["top"]:
                     all_comments.insert(0, comment_data["upper"]["top"])
 
+            print('------------------')
+            print(comment_data["upper"]["top"])
+            print('------------------')
+
             # 3. 获取普通评论列表
             if "replies" in comment_data and comment_data["replies"]:
                 all_comments.extend(comment_data["replies"])

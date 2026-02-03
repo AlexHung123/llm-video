@@ -115,9 +115,7 @@ class SummaryGenerator:
         try:
             if not subtitle or len(subtitle.strip()) < 50:
                 self.logger.error("字幕内容太短，无法生成总结")
-                return None
-
-            self.logger.info(f"开始生成总结，字幕长度: {len(subtitle)} 字符")
+                return None # 只记录前200字符以避免日志过长
 
             # 如果字幕太长，需要截断（防止超过token限制）
             max_subtitle_length = 30000  # 约10000个token

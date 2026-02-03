@@ -8,19 +8,22 @@ Telegram 机器人服务模块
 import asyncio
 import logging
 import re
-from typing import Optional
+from typing import Optional, Callable, Any
 from datetime import datetime
 
 try:
     from telegram import Bot
     from telegram.constants import ParseMode
-    from telegram.error import TelegramError
+    from telegram.error import TelegramError, TimedOut
+    from telegram.request import HTTPXRequest
     TELEGRAM_SDK_AVAILABLE = True
 except ImportError:
     TELEGRAM_SDK_AVAILABLE = False
     Bot = None
     ParseMode = None
     TelegramError = Exception
+    TimedOut = Exception
+    HTTPXRequest = None
 
 from config import TELEGRAM_CONFIG
 
@@ -61,8 +64,15 @@ class TelegramBot:
                 "Telegram 配置不完整或 python-telegram-bot 未安装，消息将仅在日志中显示"
             )
         else:
-            # 初始化 Telegram Bot
-            self.bot = Bot(token=self.bot_token)
+            # 初始化 Telegram Bot，配置超时
+            request = HTTPXRequest(
+                connection_pool_size=8,
+                read_timeout=30.0,
+                write_timeout=30.0,
+                connect_timeout=30.0,
+                pool_timeout=30.0
+            )
+            self.bot = Bot(token=self.bot_token, request=request)
             self.logger.info("Telegram 机器人已配置")
     
     def _format_markdown_for_telegram(self, markdown_content: str) -> str:
@@ -111,6 +121,40 @@ class TelegramBot:
         
         return html
     
+    async def _send_with_retry(self, func: Callable, *args, **kwargs) -> Any:
+        """
+        带重试机制的发送函数
+        
+        Args:
+            func: 要执行的异步函数
+            *args: 位置参数
+            **kwargs: 关键字参数
+            
+        Returns:
+            执行结果
+        
+        Raises:
+            TelegramError: 最后一次重试失败后抛出
+        """
+        max_retries = 3
+        last_error = None
+        
+        for attempt in range(max_retries):
+            try:
+                return await func(*args, **kwargs)
+            except TimedOut as e:
+                last_error = e
+                wait_time = (attempt + 1) * 2
+                self.logger.warning(f"Telegram 请求超时，正在重试 ({attempt + 1}/{max_retries})... 等待 {wait_time}秒")
+                await asyncio.sleep(wait_time)
+            except Exception as e:
+                # 其他错误直接抛出
+                raise e
+        
+        # 如果重试次数用完，抛出最后一个超时错误
+        if last_error:
+            raise last_error
+
     async def send_message(
         self, 
         influencer: str, 
@@ -155,7 +199,8 @@ class TelegramBot:
                 self.logger.warning(f"消息过长 ({len(full_message)} 字符)，将分段发送")
                 
                 # 发送标题
-                await self.bot.send_message(
+                await self._send_with_retry(
+                    self.bot.send_message,
                     chat_id=self.chat_id,
                     text=header,
                     parse_mode=ParseMode.HTML,
@@ -175,7 +220,8 @@ class TelegramBot:
                     chunks.append(current_chunk)
                 
                 for chunk in chunks:
-                    await self.bot.send_message(
+                    await self._send_with_retry(
+                        self.bot.send_message,
                         chat_id=self.chat_id,
                         text=chunk,
                         parse_mode=ParseMode.HTML,
@@ -184,7 +230,8 @@ class TelegramBot:
                     await asyncio.sleep(0.5)  # 避免发送太快
             else:
                 # 直接发送
-                await self.bot.send_message(
+                await self._send_with_retry(
+                    self.bot.send_message,
                     chat_id=self.chat_id,
                     text=full_message,
                     parse_mode=ParseMode.HTML,
@@ -262,7 +309,8 @@ class TelegramBot:
                 return True
             
             # 发送消息
-            await self.bot.send_message(
+            await self._send_with_retry(
+                self.bot.send_message,
                 chat_id=self.chat_id,
                 text=formatted_content,
                 parse_mode=ParseMode.HTML

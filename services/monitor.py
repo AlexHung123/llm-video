@@ -344,8 +344,6 @@ class MonitorService:
         else:
             # 即使没有完整Cookie，也添加一些基础标识
             headers["Cookie"] = "buvid3=generated; b_nut=1234567890"
-        print("-------1--------")
-        print(self.cookie)
 
         async with session.get(
             self.BILI_SPACE_API, params=params, headers=headers, timeout=20
@@ -714,8 +712,6 @@ class MonitorService:
             once: 是否只运行一次
         """
         # 自动检查并刷新Cookie（如果需要且有refresh_token）
-        print('------------------')
-        print(self.cookie)
         if self.cookie:
             self.logger.info("检查Cookie是否需要刷新...")
             refreshed_cookie = await self.bili_auth.auto_refresh_if_needed(self.cookie)

@@ -110,7 +110,14 @@ class AIClient:
                 )
                 return content
             else:
-                self.logger.error("AI响应为空")
+                # 尝试提取错误信息（针对非标准OpenAI接口返回的错误字段）
+                error_msg = getattr(response, 'msg', None) or getattr(response, 'error', None)
+                status_code = getattr(response, 'status', None)
+                
+                if error_msg:
+                    self.logger.error(f"AI服务返回错误: status={status_code}, msg={error_msg}")
+                else:
+                    self.logger.error(f"AI响应为空，完整响应: {response}")
                 return None
 
         except Exception as e:
